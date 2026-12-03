@@ -5,13 +5,8 @@ import Testing
 @Suite struct StitcherTests {
     static let width = 32, viewport = 40, pageHeight = 130, header = 6, footer = 4
 
-    /// Every page row is unique, like real content; header and footer stay put.
     static func pageRow(_ y: Int, _ x: Int) -> UInt32 { UInt32(truncatingIfNeeded: (y &* 2654435761) ^ (x &* 40503) ^ 0x55) }
 
-    /// A window scrolled to `offset`. Options add things that don't scroll with the page:
-    /// a static sidebar (`sidebarWidth` columns on the left), an overlay scroller (last 2) whose thumb follows the offset,
-    /// and a fixed box floating over the middle of the content. `videoTime` adds a video that scrolls with the page
-    /// (page rows 28..<70) and shows a different picture at every time.
     static func frame(offset: Int, sidebarWidth: Int = 0, scroller: Bool = false, fixedBox: Bool = false, videoTime: Int? = nil) -> Frame {
         var pixels: [UInt32] = []
         for y in 0..<(header + viewport + footer) {
@@ -34,7 +29,7 @@ import Testing
         return Frame(width: width, height: header + viewport + footer, pixels: pixels)
     }
 
-    static let offsets = [0, 25, 50, 75, 90, 90] // last real offset is clamped at pageHeight - viewport
+    static let offsets = [0, 25, 50, 75, 90, 90]
 
     @Test func stitchesWholePageBetweenHeaderAndFooter() {
         var stitcher = Stitcher(first: Self.frame(offset: 0))
@@ -56,13 +51,11 @@ import Testing
         #expect(image.height == Self.header + Self.pageHeight + Self.footer)
         for y in 0..<Self.pageHeight {
             #expect(image.pixels[(Self.header + y) * Self.width + 10] == Self.pageRow(y, 10))
-            // x.com: the sticky sidebar shows once, then its background instead of its bottom with every slice.
             let sidebar = y < Self.viewport ? frame(0).pixels[(Self.header + y) * Self.width + 2] : 0xCCFF_FFFF
             #expect(image.pixels[(Self.header + y) * Self.width + 2] == sidebar)
         }
     }
 
-    /// gry-online.pl: fixed wallpaper and a sticky column left under half the width scrolling.
     @Test func narrowScrollingColumnStillMatches() {
         let frame = { Self.frame(offset: $0, sidebarWidth: 18, scroller: true) }
         var stitcher = Stitcher(first: frame(0))
@@ -71,7 +64,6 @@ import Testing
         #expect(stitcher.image().height == Self.header + Self.pageHeight + Self.footer)
     }
 
-    /// x.com: strips divide only the columns that scroll, the sidebar is left out; too narrow a span falls back to the whole width.
     @Test func changedColumnsSkipStaticSidebar() {
         let rows = Self.header..<(Self.header + Self.viewport)
         let columns = { (sidebar: Int) in
@@ -91,12 +83,11 @@ import Testing
         let opaque = Frame(width: 10, height: 3, pixels: Array(repeating: 0xFF20_4060, count: 30))
         var corner = opaque
         for x in 0..<5 { corner.pixels[20 + x] = 0x0000_0000 }
-        corner.pixels[25] = 0x80FF_FFFF // half-transparent edge pixel
+        corner.pixels[25] = 0x80FF_FFFF
         #expect(corner.cornerRadius == 6)
         #expect(opaque.cornerRadius == 0)
     }
 
-    /// `Frame(CGImage)` and `cgImage` must agree on the byte order, and `cornerRadius` on where alpha sits.
     @Test func frameSurvivesCGImageRoundTrip() throws {
         var frame = Frame(width: 10, height: 3, pixels: Array(repeating: 0xFF20_4060, count: 30))
         for x in 0..<4 { frame.pixels[20 + x] = 0 }
@@ -105,7 +96,6 @@ import Testing
         #expect(back.cornerRadius == 4)
     }
 
-    /// A spinner changing a few rows before the page moves must not fix the scrolling band.
     @Test func bandComesFromAPairThatMoved() {
         var stitcher = Stitcher(first: Self.frame(offset: 0))
         var spinner = Self.frame(offset: 0)
@@ -114,10 +104,9 @@ import Testing
         #expect(stitcher.append(Self.frame(offset: 25), expectedShift: 25) == 25)
     }
 
-    /// x.com: a video playing in the overlap spoils most strips at every shift, and retrying alone never helps.
     @Test func playingVideoIsLeftOutOnRetry() {
         var stitcher = Stitcher(first: Self.frame(offset: 0, videoTime: 0))
-        let steps = [(25, 1), (25, 2), (50, 3), (50, 4), (75, 5)] // each failed step is captured again in place
+        let steps = [(25, 1), (25, 2), (50, 3), (50, 4), (75, 5)]
         let shifts = steps.map { stitcher.append(Self.frame(offset: $0.0, videoTime: $0.1), expectedShift: 25) }
         #expect(shifts == [nil, 25, nil, 25, 25])
         let image = stitcher.image()
@@ -127,7 +116,6 @@ import Testing
         }
     }
 
-    /// Stripes or a table of equal rows match several shifts equally well: take the one closest to the scroll.
     @Test func repetitiveContentPicksExpectedShift() {
         let stripes = { (offset: Int) in
             Frame(width: Self.width, height: Self.viewport,

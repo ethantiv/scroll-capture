@@ -1,15 +1,11 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Shottr-style area selection before a capture: a dimmed overlay with a crosshair on the screen under the mouse.
-/// Dragging picks the part of the scroll area to keep, Space takes the whole scroll area under the cursor, Esc cancels.
 @MainActor
 final class RegionPicker: NSWindow {
     private var continuation: CheckedContinuation<CGRect?, any Error>?
-    /// The overlay activates this agent app to receive Space and Esc; the focus goes back afterwards.
     private let previousApp = NSWorkspace.shared.frontmostApplication
 
-    /// The dragged rectangle in global top-left points (CGWindowList's space), nil for Space. Esc throws `CancellationError`.
     static func pick() async throws -> CGRect? {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) else { return nil }
@@ -42,13 +38,11 @@ final class RegionPicker: NSWindow {
         guard let continuation else { return }
         self.continuation = nil
         orderOut(nil)
-        // The crosshair is set by hand, so nothing resets it until the mouse moves over another app (Esc leaves it still).
         NSCursor.arrow.set()
         previousApp?.activate()
         continuation.resume(with: result)
     }
 
-    /// Window rectangle → global top-left points: the y axis flips around the primary screen's top.
     fileprivate func globalRect(_ rect: NSRect) -> CGRect {
         let onScreen = convertToScreen(rect)
         return CGRect(x: onScreen.minX, y: NSScreen.screens[0].frame.maxY - onScreen.maxY, width: onScreen.width, height: onScreen.height)
@@ -63,7 +57,6 @@ private final class SelectionView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// Cursor rects work only in the key window of the active app; this tracking area sets the crosshair regardless.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -87,7 +80,6 @@ private final class SelectionView: NSView {
         if selection.width >= 20, selection.height >= 20, let picker {
             picker.finish(.success(picker.globalRect(convert(selection, to: nil))))
         } else {
-            // A plain click or a slip of the hand: keep picking.
             selection = .zero
             needsDisplay = true
         }

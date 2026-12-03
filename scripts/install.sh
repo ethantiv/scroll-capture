@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Release build → /Applications/ScrollCapture.app, replacing and relaunching the running copy.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/cert.sh

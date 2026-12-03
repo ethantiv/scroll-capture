@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build, replace the running Debug instance, launch. The app lives in the menu bar only.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 "$SCRIPT_DIR/build.sh"

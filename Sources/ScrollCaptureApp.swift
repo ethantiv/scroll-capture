@@ -12,7 +12,6 @@ struct ScrollCaptureApp: App {
     var body: some Scene {
         MenuBarExtra {
             if let status = appDelegate.status { Text(status) }
-            // Space takes the window under the cursor, which a menu click leaves over the menu: start it with the hotkey only.
             if appDelegate.busy { Button("Przerwij") { appDelegate.trigger() } } else { Text("Zrzut przewijany: ⌃⌥⌘S") }
             Toggle("Zapisuj do pliku", isOn: $saveToFile)
             Toggle("Uruchamiaj przy logowaniu", isOn: Binding(get: { appDelegate.launchAtLogin },
@@ -31,11 +30,9 @@ struct ScrollCaptureApp: App {
 @Observable
 final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated static let saveToFileKey = "saveToFile"
-    /// Outcome of the last capture; nothing before the first one.
     var status: String?
     var busy: Bool { task != nil }
     private var task: Task<Void, Never>?
-    /// Mirrors `SMAppService` (not observable itself); `.requiresApproval` counts as on, as in Glosso.
     private(set) var launchAtLogin = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -56,7 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchAtLogin = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
     }
 
-    /// Pressing the hotkey again, a click or a key press while a capture runs stops it; the capture keeps what it has stitched.
     func trigger() {
         if let task { task.cancel(); return }
         guard Self.permissionsGranted() else {
@@ -74,10 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 let region = try await RegionPicker.pick()
                 status = "Przewijam… (klik, klawisz lub ⌃⌥⌘S kończy)"
-                // Like Shottr's monitor: the user grabbing the mouse would otherwise fight the cursor moves. Our own events are only moves and scrolls.
-                // Installed after the pick: when the overlay's app isn't active, the monitor sees the click that starts the drag.
                 monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { event in
-                    // Repeats of the Space that ended the pick, still held; isARepeat raises on mouse events.
                     if event.type == .keyDown && event.isARepeat { return }
                     MainActor.assumeIsolated { self.task?.cancel() }
                 }
@@ -93,13 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// A failed file write (folder on an unplugged disk) falls back to the clipboard rather than losing the capture.
     private func deliver(_ image: CGImage) -> String {
         let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
         let size = "\(image.width)×\(image.height) px"
         var failure = ""
         if UserDefaults.standard.bool(forKey: Self.saveToFileKey) {
-            // Same folder as the system screenshot tool, Desktop by default.
             let folder = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location")
                 .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
                 ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Desktop")
@@ -117,7 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return "\(failure)Skopiowano do schowka (\(size))"
     }
 
-    /// Accessibility posts the scroll events; Screen Recording takes the screenshots.
     private static func permissionsGranted() -> Bool {
         let ax = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         let screen = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
@@ -125,8 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Carbon hot key: needs no permission and swallows the chord, unlike an NSEvent global monitor.
-/// Stays registered until the app quits; false when the system refuses the chord.
 @MainActor
 enum GlobalHotkey {
     private static var action: (() -> Void)?

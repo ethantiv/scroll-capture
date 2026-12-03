@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Debug build. Regenerates the project first so new files are picked up.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/cert.sh
